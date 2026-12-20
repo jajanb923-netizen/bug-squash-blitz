@@ -1,0 +1,754 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Bug Squash Blitz — 60-Second Booth Aim Trainer</title>
+<meta name="description" content="Bug Squash Blitz: a 60-second, booth-ready aim-trainer mini game. Squash moving bugs, chain combos, catch the golden bug, and earn your analyst scout report. Mouse or touch, no install, local leaderboard.">
+<style>
+  :root{
+    --bg:#050b1e; --panel:rgba(10,22,52,.88); --panel2:rgba(13,30,70,.92);
+    --ink:#eaf2ff; --muted:#9db6e4; --cyan:#38e1ff; --blue:#2f7bff;
+    --gold:#ffd23e; --green:#3dff8e; --pink:#ff4d7e; --violet:#9a6bff;
+    --line:rgba(120,180,255,.35);
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);
+    font-family:"Segoe UI",system-ui,-apple-system,Roboto,Helvetica,Arial,sans-serif;overflow:hidden}
+  #wrap{position:fixed;inset:0;display:flex;flex-direction:column}
+  /* ---------- HUD ---------- */
+  #hud{display:flex;align-items:center;gap:14px;padding:10px 18px;z-index:5;
+    background:linear-gradient(180deg,rgba(8,18,44,.96),rgba(8,18,44,.75));
+    border-bottom:1px solid var(--line)}
+  .brand{font-weight:900;letter-spacing:.06em;font-size:clamp(15px,2.2vw,22px);white-space:nowrap}
+  .brand .b1{color:var(--cyan)} .brand .b2{color:var(--gold)}
+  .stat{margin-left:auto;text-align:center;min-width:86px}
+  .stat + .stat{margin-left:0}
+  .stat .lab{font-size:10px;letter-spacing:.22em;color:var(--muted);text-transform:uppercase}
+  .stat .val{font-size:clamp(20px,3vw,30px);font-weight:900;line-height:1.05;font-variant-numeric:tabular-nums}
+  #timeVal.danger{color:var(--pink);animation:pulse .5s infinite alternate}
+  @keyframes pulse{from{transform:scale(1)}to{transform:scale(1.12)}}
+  #comboVal{color:var(--gold)}
+  #muteBtn{background:transparent;border:1px solid var(--line);color:var(--ink);
+    border-radius:10px;padding:8px 12px;font-weight:700;cursor:pointer;font-size:14px}
+  #muteBtn:hover{border-color:var(--cyan)}
+  #timebar{height:6px;background:rgba(255,255,255,.08);z-index:5}
+  #timefill{height:100%;width:100%;background:linear-gradient(90deg,var(--blue),var(--cyan),var(--green));
+    transition:width .12s linear}
+  /* ---------- Arena ---------- */
+  #stage{position:relative;flex:1;min-height:0}
+  canvas#game{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:crosshair;touch-action:none}
+  /* ---------- Overlays ---------- */
+  .overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+    padding:18px;z-index:6;background:radial-gradient(ellipse at 50% 38%,rgba(20,50,120,.55),rgba(4,9,26,.86) 75%)}
+  .hidden{display:none !important}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:20px;
+    padding:clamp(14px,2.4vw,26px);max-width:860px;width:100%;max-height:100%;overflow:auto;
+    box-shadow:0 24px 70px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.08);text-align:center}
+  h1{margin:0;font-size:clamp(34px,6vw,58px);font-weight:950;letter-spacing:.01em;line-height:.98;
+    text-transform:uppercase}
+  h1 .l1{color:var(--cyan);text-shadow:0 0 26px rgba(56,225,255,.55)}
+  h1 .l2{color:var(--gold);text-shadow:0 0 26px rgba(255,210,62,.45)}
+  .tag{margin:9px auto 2px;color:var(--muted);font-size:clamp(14px,2vw,18px);max-width:620px;line-height:1.45}
+  .tag b{color:var(--ink)}
+  .legend{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:14px 0 2px}
+  .chip{display:flex;align-items:center;gap:9px;background:var(--panel2);border:1px solid var(--line);
+    border-radius:999px;padding:8px 14px 8px 10px;font-size:14px;font-weight:650}
+  .dot{width:22px;height:22px;border-radius:50%;flex:none;position:relative;
+    box-shadow:inset -3px -4px 0 rgba(0,0,0,.28), 0 0 10px rgba(255,255,255,.12)}
+  .dot::after{content:"";position:absolute;left:50%;top:44%;width:4px;height:4px;border-radius:50%;
+    background:#08122e;box-shadow:-6px 0 #08122e,6px 0 #08122e;transform:translateX(-50%)}
+  .chip small{color:var(--muted);font-weight:600}
+  .bigbtn{margin-top:16px;background:linear-gradient(180deg,#59f2ff,#1f8bff);color:#02122e;border:0;
+    font-size:clamp(20px,3vw,27px);font-weight:950;letter-spacing:.05em;text-transform:uppercase;
+    padding:13px 46px;border-radius:16px;cursor:pointer;
+    box-shadow:0 12px 34px rgba(47,123,255,.5), inset 0 2px 0 rgba(255,255,255,.65)}
+  .bigbtn:hover{filter:brightness(1.08)} .bigbtn:active{transform:translateY(2px)}
+  .subnote{margin-top:14px;color:var(--muted);font-size:13.5px}
+  .cols{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:16px;text-align:left}
+  @media (max-width:640px){.cols{grid-template-columns:1fr}.stat{min-width:64px}}
+  .box{background:var(--panel2);border:1px solid var(--line);border-radius:16px;padding:12px 16px}
+  .box h3{margin:0 0 10px;font-size:12px;letter-spacing:.24em;text-transform:uppercase;color:var(--cyan)}
+  .box ol{margin:0;padding-left:22px;line-height:1.75;font-variant-numeric:tabular-nums}
+  .box .empty{color:var(--muted);line-height:1.6}
+  .coach{font-size:15px;line-height:1.6;color:var(--muted)}
+  .coach b{color:var(--gold);font-size:20px}
+  /* ---------- Scout report ---------- */
+  .grade{font-size:clamp(52px,8vw,78px);font-weight:950;line-height:1;color:var(--gold);
+    text-shadow:0 0 34px rgba(255,210,62,.5)}
+  .reportTitle{font-size:12px;letter-spacing:.3em;text-transform:uppercase;color:var(--cyan);font-weight:800}
+  .finalScore{font-size:clamp(30px,4.6vw,44px);font-weight:950;font-variant-numeric:tabular-nums}
+  .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:13px 0}
+  @media (max-width:640px){.grid{grid-template-columns:repeat(2,1fr)}}
+  .metric{background:var(--panel2);border:1px solid var(--line);border-radius:14px;padding:12px 8px}
+  .metric .lab{font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:var(--muted)}
+  .metric .val{font-size:clamp(19px,3vw,26px);font-weight:900;margin-top:3px;font-variant-numeric:tabular-nums}
+  .verdict{color:var(--muted);line-height:1.6;font-size:15.5px;max-width:640px;margin:0 auto}
+  .verdict b{color:var(--ink)}
+  .barwrap{margin:16px auto 2px;max-width:560px;text-align:left}
+  .barlab{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);
+    letter-spacing:.08em;text-transform:uppercase;font-weight:700}
+  .bar{height:12px;border-radius:99px;background:rgba(255,255,255,.09);overflow:hidden;margin-top:6px}
+  .barfill{height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,var(--blue),var(--cyan),var(--gold));
+    transition:width .9s cubic-bezier(.2,.8,.2,1)}
+  #initialsRow{margin-top:18px;display:flex;gap:10px;justify-content:center;align-items:center;flex-wrap:wrap}
+  #initials{background:#06122e;border:2px solid var(--line);border-radius:12px;color:var(--gold);
+    font-size:26px;font-weight:950;letter-spacing:.45em;text-align:center;width:150px;padding:8px 4px 8px 16px;
+    text-transform:uppercase;outline:none}
+  #initials:focus{border-color:var(--gold)}
+  .smallbtn{background:var(--panel2);border:1px solid var(--line);color:var(--ink);border-radius:12px;
+    padding:12px 20px;font-weight:800;cursor:pointer;font-size:15px}
+  .smallbtn:hover{border-color:var(--cyan)}
+  #resetNote{margin-top:14px;color:var(--muted);font-size:13px}
+  #freezeTag{position:absolute;top:14px;left:50%;transform:translateX(-50%);z-index:4;
+    background:rgba(255,210,62,.16);border:1px solid var(--gold);color:var(--gold);
+    font-weight:950;letter-spacing:.18em;padding:7px 18px;border-radius:999px;font-size:14px}
+  #pauseTag{position:absolute;inset:0;z-index:7;display:flex;align-items:center;justify-content:center;
+    background:rgba(4,9,26,.72);font-size:clamp(22px,4vw,34px);font-weight:950;letter-spacing:.06em;
+    text-transform:uppercase;cursor:pointer;text-align:center;padding:20px}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="hud">
+    <div class="brand"><span class="b1">BUG SQUASH</span> <span class="b2">BLITZ</span></div>
+    <div class="stat"><div class="lab">Score</div><div class="val" id="scoreVal">0</div></div>
+    <div class="stat"><div class="lab">Combo</div><div class="val" id="comboVal">×1</div></div>
+    <div class="stat"><div class="lab">Time</div><div class="val" id="timeVal">60</div></div>
+    <button id="muteBtn" type="button" aria-label="Toggle sound">Sound: On</button>
+  </div>
+  <div id="timebar"><div id="timefill"></div></div>
+
+  <div id="stage">
+    <canvas id="game" aria-label="Bug Squash Blitz game arena"></canvas>
+    <div id="freezeTag" class="hidden">GOLDEN FREEZE</div>
+    <div id="pauseTag" class="hidden">Paused — click to resume</div>
+
+    <!-- Attract / start screen -->
+    <section class="overlay" id="attract" aria-label="Start screen">
+      <div class="card">
+        <h1><span class="l1">Bug Squash</span><br><span class="l2">Blitz</span></h1>
+        <p class="tag">You are the junior analyst on booth duty. The codebase is crawling —
+          <b>squash as many bugs as you can in 60 seconds.</b> Chain hits to raise your combo,
+          catch the golden bug to freeze the swarm, and earn your scout report.</p>
+        <div class="legend">
+          <span class="chip"><span class="dot" style="background:#3dff8e"></span>Bug <small>10 pts</small></span>
+          <span class="chip"><span class="dot" style="background:#38e1ff"></span>Fast bug <small>30 pts</small></span>
+          <span class="chip"><span class="dot" style="background:#9a6bff"></span>Splitter <small>splits in two</small></span>
+          <span class="chip"><span class="dot" style="background:#ffd23e"></span>Golden bug <small>100 pts + freeze</small></span>
+          <span class="chip"><span class="dot" style="background:#ff4d7e"></span>Miss <small>combo resets</small></span>
+        </div>
+        <button class="bigbtn" id="playBtn" type="button">Play — 60 seconds</button>
+        <div class="subnote">Mouse or touch. No tutorial needed: click the bugs. Press <b>Space</b> to start, <b>M</b> to mute.</div>
+        <div class="cols">
+          <div class="box">
+            <h3>Booth leaderboard — this device</h3>
+            <div id="attractBoard"></div>
+          </div>
+          <div class="box">
+            <h3>The coach's benchmark</h3>
+            <p class="coach">Our fictional booth coach set the bar at <b>2,000 pts</b>.
+              Beat it and your scout report earns the <b style="color:var(--cyan);font-size:15px">PROSPECT</b> stamp.
+              Scores live only on this device — no Wi-Fi needed at the booth.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Score / scout report -->
+    <section class="overlay hidden" id="report" aria-label="Scout report">
+      <div class="card">
+        <div class="reportTitle">Analyst Scout Report</div>
+        <div class="grade" id="gradeVal">B</div>
+        <div class="finalScore"><span id="finalScore">0</span> pts</div>
+        <div class="barwrap">
+          <div class="barlab"><span>You</span><span>Coach benchmark 2,000</span></div>
+          <div class="bar"><div class="barfill" id="coachBar"></div></div>
+        </div>
+        <div class="grid">
+          <div class="metric"><div class="lab">Accuracy</div><div class="val" id="mAcc">–</div></div>
+          <div class="metric"><div class="lab">Avg reaction</div><div class="val" id="mReact">–</div></div>
+          <div class="metric"><div class="lab">Best combo</div><div class="val" id="mCombo">–</div></div>
+          <div class="metric"><div class="lab">Bugs squashed</div><div class="val" id="mBugs">–</div></div>
+        </div>
+        <p class="verdict" id="verdict"></p>
+        <div id="initialsRow">
+          <label for="initials" style="font-weight:800;letter-spacing:.12em">YOUR INITIALS</label>
+          <input id="initials" maxlength="3" autocomplete="off" spellcheck="false" placeholder="ABC">
+          <button class="smallbtn" id="saveBtn" type="button">Save score</button>
+        </div>
+        <div class="cols">
+          <div class="box"><h3>Booth leaderboard — this device</h3><div id="reportBoard"></div></div>
+          <div class="box"><h3>Next player</h3>
+            <p class="coach">Hand the mouse over — the booth resets itself, or jump straight back in.</p>
+            <button class="bigbtn" id="againBtn" type="button" style="margin-top:8px;padding:13px 34px;font-size:20px">Play again</button>
+          </div>
+        </div>
+        <div id="resetNote"></div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* ============================================================
+   Bug Squash Blitz — original booth mini game.
+   Every visual is drawn in code on a 2D canvas. No external
+   assets, fonts, libraries, or network calls. The leaderboard
+   is stored in localStorage so a booth works fully offline.
+   ============================================================ */
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+const stage = document.getElementById("stage");
+const $ = id => document.getElementById(id);
+const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+const ROUND_MS = 60000;
+const COACH_BENCHMARK = 2000;
+const BOARD_KEY = "bug-squash-blitz-leaderboard-v1";
+
+const TYPES = {
+  normal:   { r: 34, pts: 10,  speed: [26, 58],   body: "#3dff8e", dark: "#17a653", belly: "#b9ffd4" },
+  fast:     { r: 27, pts: 30,  speed: [120, 185], body: "#38e1ff", dark: "#0e7fb8", belly: "#cdf6ff" },
+  splitter: { r: 38, pts: 15,  speed: [34, 66],   body: "#9a6bff", dark: "#5b34c9", belly: "#e4d7ff" },
+  mini:     { r: 22, pts: 10,  speed: [95, 150],  body: "#c39aff", dark: "#7a4fe0", belly: "#f0e6ff" },
+  golden:   { r: 30, pts: 100, speed: [70, 110],  body: "#ffd23e", dark: "#c98a00", belly: "#fff3bf" }
+};
+
+let W = 0, H = 0, DPR = 1;
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = stage.clientWidth; H = stage.clientHeight;
+  canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+}
+window.addEventListener("resize", resize);
+
+/* ---------------- state ---------------- */
+const S = {
+  mode: "attract",           // attract | playing | paused | report
+  bugs: [], particles: [], floaters: [], splats: [],
+  score: 0, streak: 0, bestStreak: 0, clicks: 0, hits: 0,
+  reactionSum: 0, goldenCaught: 0,
+  startAt: 0, endAt: 0, pausedAt: 0, spawnAt: 0, freezeUntil: 0,
+  lastSecond: 60, shake: 0, saved: false, resetTimer: null, resetLeft: 0,
+  mouse: { x: -99, y: -99, inside: false }
+};
+const multiplier = () => Math.min(5, 1 + Math.floor(S.streak / 5));
+const rand = (a, b) => a + Math.random() * (b - a);
+
+/* ---------------- sound (synthesised, no files) ---------------- */
+let audioCtx = null, muted = false;
+function beep(freq, dur, type, gain, slideTo) {
+  if (muted) return;
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === "suspended") audioCtx.resume();
+    const t = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator(), g = audioCtx.createGain();
+    osc.type = type || "sine"; osc.frequency.setValueAtTime(freq, t);
+    if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+    g.gain.setValueAtTime(gain || 0.12, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    osc.connect(g).connect(audioCtx.destination);
+    osc.start(t); osc.stop(t + dur + 0.02);
+  } catch (e) { /* sound is optional at a booth */ }
+}
+const sfx = {
+  squash: combo => beep(420 + combo * 55, 0.11, "triangle", 0.16, 140),
+  miss:   () => beep(150, 0.13, "sawtooth", 0.05, 80),
+  golden: () => { beep(880, 0.14, "sine", 0.14); setTimeout(() => beep(1318, 0.2, "sine", 0.14), 90); },
+  tick:   () => beep(980, 0.06, "square", 0.05),
+  start:  () => { beep(523, 0.1, "triangle", 0.13); setTimeout(() => beep(784, 0.16, "triangle", 0.13), 100); },
+  end:    () => { [659, 784, 1046].forEach((f, i) => setTimeout(() => beep(f, 0.2, "triangle", 0.13), i * 130)); }
+};
+$("muteBtn").addEventListener("click", () => {
+  muted = !muted;
+  $("muteBtn").textContent = muted ? "Sound: Off" : "Sound: On";
+});
+
+/* ---------------- leaderboard (local, offline) ---------------- */
+function loadBoard() {
+  try { const b = JSON.parse(localStorage.getItem(BOARD_KEY) || "[]"); return Array.isArray(b) ? b : []; }
+  catch (e) { return []; }
+}
+function renderBoard(el, highlight) {
+  const board = loadBoard();
+  if (!board.length) {
+    el.innerHTML = '<div class="empty">No scores yet on this device.<br>Be the first name on the booth board.</div>';
+    return;
+  }
+  el.innerHTML = "<ol>" + board.map((row, i) =>
+    '<li' + (i === highlight ? ' style="color:var(--gold);font-weight:900"' : "") + ">" +
+    escapeHtml(row.name) + " — <b>" + row.score.toLocaleString("en-US") + "</b> pts</li>").join("") + "</ol>";
+}
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+function saveScore(name) {
+  const board = loadBoard();
+  board.push({ name: name || "???", score: S.score, at: Date.now() });
+  board.sort((a, b) => b.score - a.score);
+  const trimmed = board.slice(0, 5);
+  try { localStorage.setItem(BOARD_KEY, JSON.stringify(trimmed)); } catch (e) { /* private mode */ }
+  return trimmed.findIndex(r => r.score === S.score && r.name === (name || "???"));
+}
+
+/* ---------------- spawning & difficulty ---------------- */
+function phaseAt(now) {           // 0..3, escalates every 15 seconds
+  return Math.min(3, Math.floor((now - S.startAt) / 15000));
+}
+function spawnBug(now, forcedType, atX, atY) {
+  const phase = phaseAt(now);
+  let type = forcedType;
+  if (!type) {
+    const roll = Math.random();
+    if (roll < 0.045) type = "golden";
+    else if (roll < 0.045 + 0.13 + phase * 0.03) type = "fast";
+    else if (now - S.startAt > 9000 && roll < 0.34 + phase * 0.03) type = "splitter";
+    else type = "normal";
+  }
+  const spec = TYPES[type];
+  const margin = spec.r + 14;
+  const x = atX !== undefined ? atX : rand(margin, Math.max(margin + 1, W - margin));
+  const y = atY !== undefined ? atY : rand(margin, Math.max(margin + 1, H - margin));
+  const angle = rand(0, Math.PI * 2);
+  const speed = rand(spec.speed[0], spec.speed[1]) * (1 + phase * 0.16);
+  S.bugs.push({
+    type, x, y, r: spec.r, born: now,
+    vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
+    wobble: rand(0, Math.PI * 2), life: rand(2400, 3200) - phase * 320,
+    pop: 0
+  });
+}
+function maybeSpawn(now) {
+  if (now < S.spawnAt) return;
+  const phase = phaseAt(now);
+  const maxBugs = 6 + phase * 2;
+  if (S.bugs.length < maxBugs) spawnBug(now);
+  S.spawnAt = now + Math.max(380, 800 - phase * 140) * rand(0.75, 1.2);
+}
+
+/* ---------------- round flow ---------------- */
+function startRound() {
+  clearReset();
+  Object.assign(S, {
+    mode: "playing", bugs: [], particles: [], floaters: [], splats: [],
+    score: 0, streak: 0, bestStreak: 0, clicks: 0, hits: 0,
+    reactionSum: 0, goldenCaught: 0, saved: false, shake: 0, lastSecond: 60
+  });
+  const now = performance.now();
+  S.startAt = now; S.endAt = now + ROUND_MS; S.spawnAt = now; S.freezeUntil = 0;
+  $("attract").classList.add("hidden");
+  $("report").classList.add("hidden");
+  $("pauseTag").classList.add("hidden");
+  $("freezeTag").classList.add("hidden");
+  $("saveBtn").disabled = false; $("saveBtn").textContent = "Save score";
+  updateHud(now);
+  sfx.start();
+}
+function endRound() {
+  S.mode = "report";
+  S.bugs = [];
+  $("freezeTag").classList.add("hidden");
+  const acc = S.clicks ? Math.round(100 * S.hits / S.clicks) : 0;
+  const react = S.hits ? Math.round(S.reactionSum / S.hits) : 0;
+  const grade = S.score >= 3000 ? "S" : S.score >= COACH_BENCHMARK ? "A" :
+                S.score >= 1300 ? "B" : S.score >= 700 ? "C" : "D";
+  $("gradeVal").textContent = grade;
+  $("finalScore").textContent = S.score.toLocaleString("en-US");
+  $("mAcc").textContent = acc + "%";
+  $("mReact").textContent = react ? react + " ms" : "–";
+  $("mCombo").textContent = "×" + Math.min(5, 1 + Math.floor(S.bestStreak / 5)) + " (" + S.bestStreak + " streak)";
+  $("mBugs").textContent = String(S.hits);
+  const stamp = S.score >= COACH_BENCHMARK
+    ? "<b>PROSPECT stamp earned</b> — you beat the coach's 2,000. "
+    : "The coach's 2,000 still stands — <b>" + (COACH_BENCHMARK - S.score).toLocaleString("en-US") + " pts</b> short. ";
+  const note = acc >= 85 ? "Clinical accuracy; your flicks land where you aim."
+    : acc >= 65 ? "Solid aim. Fewer empty clicks will keep your combo alive longer."
+    : "Raw speed, loose aim. Slow the first click of each combo and the multiplier does the rest.";
+  const golden = S.goldenCaught ? " Golden bugs caught: <b>" + S.goldenCaught + "</b>." : "";
+  $("verdict").innerHTML = stamp + note + golden;
+  renderBoard($("reportBoard"), -1);
+  $("report").classList.remove("hidden");
+  requestAnimationFrame(() => {
+    $("coachBar").style.width = Math.min(100, 100 * S.score / COACH_BENCHMARK) + "%";
+  });
+  sfx.end();
+  armReset();
+}
+function toAttract() {
+  clearReset();
+  S.mode = "attract"; S.bugs = []; S.particles = []; S.floaters = [];
+  $("report").classList.add("hidden");
+  $("attract").classList.remove("hidden");
+  renderBoard($("attractBoard"), -1);
+  S.score = 0; S.streak = 0; updateHud(performance.now(), true);
+}
+/* Booth auto-reset: back to attract after 15 idle seconds on the report.
+   Typing initials or hovering the card pauses the countdown. */
+function armReset() {
+  clearReset();
+  S.resetLeft = 15;
+  const note = $("resetNote");
+  const tick = () => {
+    note.textContent = "Booth auto-reset in " + S.resetLeft + "s — next player, step up.";
+    if (S.resetLeft-- <= 0) { toAttract(); return; }
+    S.resetTimer = setTimeout(tick, 1000);
+  };
+  tick();
+}
+function clearReset() { if (S.resetTimer) { clearTimeout(S.resetTimer); S.resetTimer = null; } }
+$("report").addEventListener("pointerenter", clearReset);
+$("initials").addEventListener("focus", clearReset);
+
+/* ---------------- input ---------------- */
+function arenaPos(evt) {
+  const rect = canvas.getBoundingClientRect();
+  return { x: evt.clientX - rect.left, y: evt.clientY - rect.top };
+}
+canvas.addEventListener("pointermove", evt => {
+  const p = arenaPos(evt); S.mouse.x = p.x; S.mouse.y = p.y; S.mouse.inside = true;
+});
+canvas.addEventListener("pointerleave", () => { S.mouse.inside = false; });
+canvas.addEventListener("pointerdown", evt => {
+  evt.preventDefault();
+  const p = arenaPos(evt);
+  if (S.mode === "paused") { resume(); return; }
+  if (S.mode !== "playing") return;
+  const now = performance.now();
+  S.clicks++;
+  // Topmost bug wins: search newest first, generous booth hit radius.
+  for (let i = S.bugs.length - 1; i >= 0; i--) {
+    const bug = S.bugs[i];
+    const dx = p.x - bug.x, dy = p.y - bug.y;
+    if (dx * dx + dy * dy <= Math.pow(bug.r + 8, 2)) {
+      squash(i, now);
+      updateHud(now);
+      return;
+    }
+  }
+  // Empty click: combo resets.
+  if (S.streak > 0) addFloater(p.x, p.y, "MISS — combo lost", "#ff4d7e", 17);
+  S.streak = 0;
+  burst(p.x, p.y, "#ff4d7e", 8, 130);
+  sfx.miss();
+  updateHud(now);
+});
+function squash(index, now) {
+  const bug = S.bugs[index];
+  S.bugs.splice(index, 1);
+  const spec = TYPES[bug.type];
+  S.streak++; S.bestStreak = Math.max(S.bestStreak, S.streak);
+  S.hits++; S.reactionSum += now - bug.born;
+  const gained = spec.pts * multiplier();
+  S.score += gained;
+  addFloater(bug.x, bug.y - bug.r, "+" + gained + (multiplier() > 1 ? "  ×" + multiplier() : ""),
+             bug.type === "golden" ? "#ffd23e" : "#eaf2ff", bug.type === "golden" ? 30 : 21);
+  burst(bug.x, bug.y, spec.body, bug.type === "golden" ? 34 : 18, 240);
+  S.splats.push({ x: bug.x, y: bug.y, r: bug.r * rand(0.8, 1.15), color: spec.body, born: now });
+  if (!reducedMotion) S.shake = Math.min(7, S.shake + (bug.type === "golden" ? 5 : 2));
+  if (bug.type === "splitter") {
+    spawnBug(now, "mini", clamp(bug.x - 42, 30, W - 30), clamp(bug.y, 30, H - 30));
+    spawnBug(now, "mini", clamp(bug.x + 42, 30, W - 30), clamp(bug.y, 30, H - 30));
+    addFloater(bug.x, bug.y + bug.r + 16, "IT SPLIT!", "#c39aff", 16);
+  }
+  if (bug.type === "golden") {
+    S.goldenCaught++;
+    S.freezeUntil = now + 2000;
+    $("freezeTag").classList.remove("hidden");
+    sfx.golden();
+  } else {
+    sfx.squash(multiplier());
+  }
+}
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+function burst(x, y, color, count, power) {
+  if (reducedMotion) count = Math.ceil(count / 3);
+  for (let i = 0; i < count; i++) {
+    const a = rand(0, Math.PI * 2), v = rand(power * 0.25, power);
+    S.particles.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 40,
+                       r: rand(2, 5.5), color, born: performance.now(), life: rand(380, 760) });
+  }
+}
+function addFloater(x, y, text, color, size) {
+  S.floaters.push({ x, y, text, color, size, born: performance.now() });
+}
+
+/* pause when the booth tab loses focus — never burn a player's round */
+function pause() {
+  if (S.mode !== "playing") return;
+  S.mode = "paused"; S.pausedAt = performance.now();
+  $("pauseTag").classList.remove("hidden");
+}
+function resume() {
+  if (S.mode !== "paused") return;
+  const shift = performance.now() - S.pausedAt;
+  S.startAt += shift; S.endAt += shift; S.spawnAt += shift; S.freezeUntil += shift;
+  S.bugs.forEach(b => { b.born += shift; });
+  S.mode = "playing";
+  $("pauseTag").classList.add("hidden");
+}
+document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
+window.addEventListener("blur", pause);
+$("pauseTag").addEventListener("click", resume);
+
+$("playBtn").addEventListener("click", startRound);
+$("againBtn").addEventListener("click", startRound);
+$("saveBtn").addEventListener("click", () => {
+  if (S.saved) return;
+  const name = ($("initials").value || "???").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 3) || "???";
+  const rank = saveScore(name);
+  S.saved = true;
+  $("saveBtn").disabled = true; $("saveBtn").textContent = "Saved";
+  renderBoard($("reportBoard"), rank);
+  armReset();
+});
+document.addEventListener("keydown", evt => {
+  if (evt.code === "Space" && S.mode !== "playing" && document.activeElement !== $("initials")) {
+    evt.preventDefault(); startRound();
+  }
+  if (evt.key === "m" || evt.key === "M") $("muteBtn").click();
+  if (evt.key === "Enter" && S.mode === "report" && document.activeElement === $("initials")) $("saveBtn").click();
+});
+
+/* ---------------- HUD ---------------- */
+function updateHud(now, reset) {
+  $("scoreVal").textContent = S.score.toLocaleString("en-US");
+  $("comboVal").textContent = "×" + multiplier();
+  const left = reset ? ROUND_MS : Math.max(0, S.endAt - now);
+  const secs = Math.ceil(left / 1000);
+  const tv = $("timeVal");
+  tv.textContent = String(secs);
+  tv.classList.toggle("danger", S.mode === "playing" && secs <= 5);
+  $("timefill").style.width = (100 * left / ROUND_MS) + "%";
+}
+
+/* ---------------- drawing ---------------- */
+function drawBackground(now) {
+  const g = ctx.createRadialGradient(W / 2, H * 0.38, 60, W / 2, H / 2, Math.max(W, H) * 0.85);
+  g.addColorStop(0, "#0d2150"); g.addColorStop(0.55, "#081638"); g.addColorStop(1, "#040a20");
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  // faint code-editor grid + line numbers, original decoration
+  ctx.strokeStyle = "rgba(90,150,255,0.10)"; ctx.lineWidth = 1;
+  const step = 56;
+  ctx.beginPath();
+  for (let x = step; x < W; x += step) { ctx.moveTo(x, 0); ctx.lineTo(x, H); }
+  for (let y = step; y < H; y += step) { ctx.moveTo(0, y); ctx.lineTo(W, y); }
+  ctx.stroke();
+  ctx.fillStyle = "rgba(120,170,255,0.20)";
+  ctx.font = "12px ui-monospace, Menlo, Consolas, monospace";
+  ctx.textAlign = "right";
+  for (let y = step, n = 1; y < H; y += step, n++) ctx.fillText(String(n), 30, y - 8);
+  // drifting glow motes
+  for (let i = 0; i < 26; i++) {
+    const mx = ((i * 173.3 + now * 0.008 * (1 + i % 3)) % (W + 40)) - 20;
+    const my = (i * 97.7) % Math.max(1, H);
+    ctx.fillStyle = "rgba(56,225,255," + (0.05 + 0.05 * Math.sin(now / 700 + i)) + ")";
+    ctx.beginPath(); ctx.arc(mx, my, 2.2, 0, Math.PI * 2); ctx.fill();
+  }
+}
+function drawBug(bug, now, frozen) {
+  const spec = TYPES[bug.type];
+  const age = now - bug.born;
+  const popIn = Math.min(1, age / 160);
+  const scale = 0.4 + 0.6 * (1 - Math.pow(1 - popIn, 3));
+  const remaining = 1 - age / bug.life;
+  const urgent = remaining < 0.28 && !frozen;
+  const wob = Math.sin(now / 90 + bug.wobble) * 0.08;
+  ctx.save();
+  ctx.translate(bug.x, bug.y);
+  ctx.rotate(Math.atan2(bug.vy, bug.vx) + Math.PI / 2 + wob);
+  ctx.scale(scale, scale);
+  const r = bug.r;
+  if (bug.type === "golden") {
+    ctx.shadowColor = "rgba(255,210,62,0.9)"; ctx.shadowBlur = 26 + 10 * Math.sin(now / 120);
+  } else if (urgent) {
+    ctx.shadowColor = "rgba(255,77,126,0.8)"; ctx.shadowBlur = 16;
+  }
+  // legs (six, animated scuttle)
+  ctx.strokeStyle = spec.dark; ctx.lineWidth = 4.5; ctx.lineCap = "round";
+  for (let side = -1; side <= 1; side += 2) {
+    for (let i = 0; i < 3; i++) {
+      const ly = -r * 0.45 + i * r * 0.45;
+      const swing = frozen ? 0 : Math.sin(now / 55 + bug.wobble + i * 1.7 + (side > 0 ? Math.PI : 0)) * r * 0.16;
+      ctx.beginPath();
+      ctx.moveTo(side * r * 0.62, ly);
+      ctx.lineTo(side * r * 1.22, ly + swing + (i - 1) * r * 0.18);
+      ctx.stroke();
+    }
+  }
+  // antennae
+  ctx.lineWidth = 3.5;
+  for (let side = -1; side <= 1; side += 2) {
+    ctx.beginPath();
+    ctx.moveTo(side * r * 0.3, -r * 0.92);
+    ctx.quadraticCurveTo(side * r * 0.72, -r * 1.3, side * r * 0.95, -r * 1.18 + (frozen ? 0 : Math.sin(now / 80 + side) * 3));
+    ctx.stroke();
+    ctx.fillStyle = spec.dark;
+    ctx.beginPath(); ctx.arc(side * r * 0.95, -r * 1.18, 4, 0, Math.PI * 2); ctx.fill();
+  }
+  // body
+  const bodyGrad = ctx.createRadialGradient(-r * 0.3, -r * 0.4, r * 0.2, 0, 0, r * 1.15);
+  bodyGrad.addColorStop(0, spec.belly); bodyGrad.addColorStop(0.45, spec.body); bodyGrad.addColorStop(1, spec.dark);
+  ctx.fillStyle = bodyGrad;
+  ctx.beginPath(); ctx.ellipse(0, 0, r * 0.82, r, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.shadowBlur = 0;
+  // shell split + spots
+  ctx.strokeStyle = "rgba(4,16,40,0.45)"; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(0, -r * 0.55); ctx.lineTo(0, r * 0.95); ctx.stroke();
+  ctx.fillStyle = "rgba(4,16,40,0.30)";
+  [[-0.38, 0.1], [0.4, 0.32], [-0.3, 0.58], [0.34, -0.18]].forEach(([sx, sy]) => {
+    ctx.beginPath(); ctx.arc(sx * r, sy * r, r * 0.13, 0, Math.PI * 2); ctx.fill();
+  });
+  // head + eyes (looking up = direction of travel)
+  ctx.fillStyle = spec.dark;
+  ctx.beginPath(); ctx.ellipse(0, -r * 0.78, r * 0.5, r * 0.42, 0, 0, Math.PI * 2); ctx.fill();
+  for (let side = -1; side <= 1; side += 2) {
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath(); ctx.arc(side * r * 0.22, -r * 0.86, r * 0.17, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#06122e";
+    ctx.beginPath(); ctx.arc(side * r * 0.22, -r * 0.92, r * 0.09, 0, Math.PI * 2); ctx.fill();
+  }
+  if (bug.type === "golden") {   // little crown sparkle
+    ctx.fillStyle = "#fff3bf";
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.34, -r * 1.12); ctx.lineTo(-r * 0.34, -r * 1.38); ctx.lineTo(-r * 0.12, -r * 1.2);
+    ctx.lineTo(0, -r * 1.46); ctx.lineTo(r * 0.12, -r * 1.2); ctx.lineTo(r * 0.34, -r * 1.38);
+    ctx.lineTo(r * 0.34, -r * 1.12); ctx.closePath(); ctx.fill();
+  }
+  ctx.restore();
+  // lifetime ring
+  if (S.mode === "playing") {
+    ctx.strokeStyle = urgent ? "rgba(255,77,126,0.9)" : "rgba(234,242,255,0.35)";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(bug.x, bug.y, bug.r + 9, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0, remaining));
+    ctx.stroke();
+  }
+}
+function draw(now) {
+  ctx.save();
+  if (S.shake > 0.2 && !reducedMotion) {
+    ctx.translate(rand(-S.shake, S.shake), rand(-S.shake, S.shake));
+    S.shake *= 0.86;
+  }
+  drawBackground(now);
+  // splat decals
+  S.splats = S.splats.filter(s => now - s.born < 2600);
+  for (const s of S.splats) {
+    const a = 0.30 * (1 - (now - s.born) / 2600);
+    ctx.fillStyle = s.color; ctx.globalAlpha = a;
+    ctx.beginPath(); ctx.ellipse(s.x, s.y, s.r, s.r * 0.72, 0.4, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+  const frozen = now < S.freezeUntil;
+  for (const bug of S.bugs) drawBug(bug, now, frozen);
+  // particles
+  S.particles = S.particles.filter(p => now - p.born < p.life);
+  for (const p of S.particles) {
+    const t = (now - p.born) / 1000;
+    ctx.globalAlpha = 1 - (now - p.born) / p.life;
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.arc(p.x + p.vx * t, p.y + p.vy * t + 260 * t * t, p.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  // floating score text
+  S.floaters = S.floaters.filter(f => now - f.born < 950);
+  ctx.textAlign = "center";
+  for (const f of S.floaters) {
+    const t = (now - f.born) / 950;
+    ctx.globalAlpha = 1 - t * t;
+    ctx.font = "950 " + f.size + "px 'Segoe UI', system-ui, sans-serif";
+    ctx.lineWidth = 5; ctx.strokeStyle = "rgba(4,12,34,0.85)";
+    const y = f.y - t * 52;
+    ctx.strokeText(f.text, f.x, y);
+    ctx.fillStyle = f.color; ctx.fillText(f.text, f.x, y);
+  }
+  ctx.globalAlpha = 1;
+  // crosshair ring follows the pointer during play
+  if (S.mode === "playing" && S.mouse.inside) {
+    ctx.strokeStyle = "rgba(56,225,255,0.85)"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(S.mouse.x, S.mouse.y, 17, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(S.mouse.x - 24, S.mouse.y); ctx.lineTo(S.mouse.x - 9, S.mouse.y);
+    ctx.moveTo(S.mouse.x + 9, S.mouse.y); ctx.lineTo(S.mouse.x + 24, S.mouse.y);
+    ctx.moveTo(S.mouse.x, S.mouse.y - 24); ctx.lineTo(S.mouse.x, S.mouse.y - 9);
+    ctx.moveTo(S.mouse.x, S.mouse.y + 9); ctx.lineTo(S.mouse.x, S.mouse.y + 24);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/* ---------------- main loop ---------------- */
+let lastFrame = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - lastFrame) / 1000);
+  lastFrame = now;
+  if (S.mode === "playing") {
+    const frozen = now < S.freezeUntil;
+    if (!frozen) $("freezeTag").classList.add("hidden");
+    maybeSpawn(now);
+    // move + expire bugs
+    for (let i = S.bugs.length - 1; i >= 0; i--) {
+      const bug = S.bugs[i];
+      if (!frozen) {
+        bug.x += bug.vx * dt; bug.y += bug.vy * dt;
+        if (bug.x < bug.r + 6 || bug.x > W - bug.r - 6) { bug.vx *= -1; bug.x = clamp(bug.x, bug.r + 6, W - bug.r - 6); }
+        if (bug.y < bug.r + 6 || bug.y > H - bug.r - 6) { bug.vy *= -1; bug.y = clamp(bug.y, bug.r + 6, H - bug.r - 6); }
+      }
+      if (now - bug.born > bug.life) {
+        // Escaped bug breaks the combo — the booth pressure mechanic.
+        if (S.streak >= 5) addFloater(bug.x, bug.y, "ESCAPED — combo lost", "#ff4d7e", 16);
+        S.streak = 0;
+        burst(bug.x, bug.y, "rgba(157,182,228,0.9)", 7, 90);
+        S.bugs.splice(i, 1);
+      }
+    }
+    const secs = Math.ceil(Math.max(0, S.endAt - now) / 1000);
+    if (secs !== S.lastSecond) {
+      S.lastSecond = secs;
+      if (secs <= 5 && secs > 0) sfx.tick();
+    }
+    updateHud(now);
+    if (now >= S.endAt) endRound();
+  }
+  draw(now);
+  requestAnimationFrame(frame);
+}
+
+/* attract-mode ambient bugs drifting behind the start card */
+setInterval(() => {
+  if (S.mode !== "attract" || document.hidden) return;
+  const now = performance.now();
+  if (S.bugs.length < 7) {
+    S.startAt = now; // phase 0 pacing for ambient spawns
+    spawnBug(now);
+    S.bugs[S.bugs.length - 1].life = 9000;
+  }
+  S.bugs = S.bugs.filter(b => now - b.born < b.life);
+}, 900);
+setInterval(() => {   // ambient drift
+  if (S.mode !== "attract") return;
+  for (const bug of S.bugs) {
+    bug.x += bug.vx * 0.016; bug.y += bug.vy * 0.016;
+    if (bug.x < bug.r + 6 || bug.x > W - bug.r - 6) bug.vx *= -1;
+    if (bug.y < bug.r + 6 || bug.y > H - bug.r - 6) bug.vy *= -1;
+    bug.x = clamp(bug.x, bug.r + 6, Math.max(bug.r + 7, W - bug.r - 6));
+    bug.y = clamp(bug.y, bug.r + 6, Math.max(bug.r + 7, H - bug.r - 6));
+  }
+}, 16);
+
+resize();
+renderBoard($("attractBoard"), -1);
+updateHud(performance.now(), true);
+requestAnimationFrame(frame);
+
+/* Small test hook (also handy for booth diagnostics). */
+window.BugSquashBlitz = { start: startRound, state: S, version: "1.0.0" };
+</script>
+</body>
+</html>
