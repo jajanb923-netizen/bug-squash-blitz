@@ -67,9 +67,10 @@ a match, and a reason for the next fan in line to try to beat it.
 
 ## JetBrains tooling
 
-This project is being built for the hackathon's JetBrains-tool requirement;
-the tooling explanation and the AI-workflow write-up live in
-[`AI_SHOWCASE.md`](AI_SHOWCASE.md) and are completed before submission.
+IntelliJ IDEA 2026.3.2 (free core) was used for a headless
+code-inspection pass during the polish iteration; the findings that were
+fixed, and the ones deliberately kept, are documented in
+[`AI_SHOWCASE.md`](AI_SHOWCASE.md).
 
 ## License
 
